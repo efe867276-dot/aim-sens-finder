@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D FPS Akıllı Hassasiyet Bulucu</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        html, body {
+            width: 100%; height: 100%; overflow: hidden;
+            background: #0f1923; color: #ece8e1;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        }
+        #canvas-container { position: fixed; inset: 0; z-index: 1; }
+
+        .screen {
+            position: fixed; inset: 0; z-index: 20;
+            display: flex; align-items: center; justify-content: center;
+            padding: 16px; background: rgba(15, 25, 35, 0.92); overflow-y: auto;
+        }
+        .hidden { display: none !important; }
+
+        .card {
+            width: 100%; max-width: 720px;
+            background: #182430; border: 1px solid #2b3a4a;
+            border-radius: 16px; padding: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+        }
+        .title { font-size: 28px; font-weight: 800; color: #fff; margin: 4px 0 10px; }
+        .tag { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: #00f0ff; text-transform: uppercase; }
+        .desc { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin-bottom: 18px; }
+
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 16px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 18px; }
+        .box {
+            background: #0f1923; border: 1px solid #2b3a4a;
+            border-radius: 12px; padding: 14px; margin-bottom: 14px;
+        }
+        .grid-2 .box, .grid-4 .box { margin-bottom: 0; }
+        .label { display: block; font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-bottom: 8px; }
+
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        button {
+            border: 1px solid #2b3a4a; border-radius: 10px;
+            padding: 10px 14px; font-weight: 700; font-size: 13px;
+            cursor: pointer; background: #182430; color: #cbd5e1;
+        }
+        button:hover { border-color: #00f0ff; color: #fff; }
+        .btn-active-red { background: #ff4655; border-color: #ff4655; color: #fff; }
+        .btn-active-cyan { background: #00f0ff; border-color: #00f0ff; color: #0f1923; }
+        .btn-primary {
+            width: 100%; padding: 15px; font-size: 16px; font-weight: 800;
+            background: #ff4655; border-color: #ff4655; color: #fff;
+        }
+        .btn-primary:hover { background: #ff5866; }
+        .btn-secondary {
+            padding: 14px 18px; font-size: 15px; font-weight: 800;
+            background: #00f0ff; border-color: #00f0ff; color: #0f1923;
+        }
+
+        input[type="number"] {
+            width: 100%; background: #182430; border: 1px solid #2b3a4a;
+            border-radius: 8px; padding: 9px 12px; color: #fff; font-size: 15px; font-weight: 700;
+        }
+
+        .info-box {
+            background: rgba(0, 240, 255, 0.08); border: 1px solid rgba(0, 240, 255, 0.3);
+            border-radius: 12px; padding: 12px 14px; font-size: 13px; color: #e2e8f0; margin-bottom: 16px;
+        }
+        .err-box {
+            background: rgba(255, 70, 85, 0.14); border: 1px solid #ff4655;
+            border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #fecdd3; margin-top: 12px;
+        }
+
+        #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+        .hud-top {
+            display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 16px;
+        }
+        .pill {
+            background: rgba(15, 25, 35, 0.85); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 12px; padding: 10px 14px;
+        }
+        .big-num { font-size: 20px; font-weight: 800; color: #fff; }
+        .cyan { color: #00f0ff; }
+        .red { color: #ff4655; }
+        .green { color: #00ff88; }
+
+        #banner {
+            max-width: 560px; margin: 4px auto 0; padding: 10px 14px; text-align: center;
+            background: rgba(15, 25, 35, 0.88); border: 1px solid rgba(0, 240, 255, 0.4);
+            border-radius: 12px; font-size: 13px; color: #e2e8f0;
+        }
+
+        #crosshair {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 24px; height: 24px; pointer-events: none;
+        }
+        #crosshair::before, #crosshair::after {
+            content: ""; position: absolute; background: #00ff88;
+        }
+        #crosshair::before { width: 2px; height: 14px; left: 11px; top: 5px; }
+        #crosshair::after { width: 14px; height: 2px; top: 11px; left: 5px; }
+
+        #hud-bottom {
+            position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 18px; padding: 8px 16px; border-radius: 999px;
+            background: rgba(15, 25, 35, 0.88); border: 1px solid rgba(255,255,255,0.12);
+            font-size: 12px;
+        }
+
+        #toast {
+            position: fixed; bottom: 20px; right: 20px; z-index: 50;
+            background: #00f0ff; color: #0f1923; font-weight: 800;
+            padding: 10px 16px; border-radius: 10px; font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <div id="setup-screen" class="screen">
+        <div class="card">
+            <div class="tag">3D FPS HİBRİT KALİBRASYON</div>
+            <h1 class="title">Akıllı Hassasiyet Bulucu</h1>
+            <p class="desc">
+                Ani dönüşlerdeki (flick) hedef aşma/geride kalma hatalarını ve hareketli hedef takibini ölçerek
+                <strong class="red">Valorant</strong> ve <strong class="cyan">CS2</strong> için uygun hassasiyeti önerir.
+            </p>
+
+            <div class="grid-2">
+                <div class="box">
+                    <span class="label">Hedef Oyun</span>
+                    <div class="btn-row">
+                        <button type="button" id="btn-valo" class="btn-active-red" onclick="selectGame('valorant')">VALORANT</button>
+                        <button type="button" id="btn-cs2" onclick="selectGame('cs2')">CS2</button>
+                    </div>
+                </div>
+                <div class="box">
+                    <label class="label" for="input-dpi">Fare DPI</label>
+                    <div class="btn-row">
+                        <input type="number" id="input-dpi" value="800" min="100" max="16000" step="50" style="flex:1; min-width:90px;">
+                        <button type="button" onclick="setDpi(400)">400</button>
+                        <button type="button" onclick="setDpi(800)">800</button>
+                        <button type="button" onclick="setDpi(1600)">1600</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="box">
+                <div class="btn-row" style="justify-content:space-between; margin-bottom:8px;">
+                    <label class="label" for="input-sens" style="margin:0;">
+                        Başlangıç Hassasiyeti (<span id="sens-game-label">Valorant</span>)
+                    </label>
+                    <button type="button" onclick="randomSens()">Rastgele Ata</button>
+                </div>
+                <input type="number" id="input-sens" value="0.45" min="0.01" max="10" step="0.01" style="max-width:180px;">
+            </div>
+
+            <div class="info-box">
+                <strong>3 Aşama:</strong> 1) 6 Flick atışı → 2) 12 sn Hareketli hedef takibi → 3) 6 Mikro düzeltme atışı. Duraklatmak için <strong>ESC</strong>.
+            </div>
+
+            <button type="button" class="btn-primary" onclick="startCalibration()">3D KALİBRASYON POLİGONUNA GİR</button>
+            <div id="setup-error" class="err-box hidden"></div>
+        </div>
+    </div>
+
+    <div id="hud" class="hidden">
+        <div class="hud-top">
+            <div class="pill">
+                <div class="tag" id="hud-phase">FAZ 1 / 3 • FLICK</div>
+                <div class="big-num" id="hud-prog">0 / 6</div>
+            </div>
+            <div class="pill" style="display:flex; gap:18px;">
+                <div>
+                    <div class="label" style="margin:0;">VALORANT</div>
+                    <div class="big-num" id="hud-valo">0.450</div>
+                </div>
+                <div>
+                    <div class="label" style="margin:0;">CS2</div>
+                    <div class="big-num cyan" id="hud-cs2">1.432</div>
+                </div>
+                <div>
+                    <div class="label" style="margin:0;">cm / 360°</div>
+                    <div class="big-num" id="hud-cm">36.3 cm</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="banner">Önce ortadaki mavi küreye, sonra kırmızı hedefe nişan alıp tıklayın.</div>
+        <div id="crosshair"></div>
+
+        <div id="hud-bottom">
+            <div>Sapma: <strong id="tel-bias">--</strong></div>
+            <div>Hız: <strong class="cyan" id="tel-vel">--</strong></div>
+            <div>Takip: <strong class="green" id="tel-track">--</strong></div>
+        </div>
+    </div>
+
+    <div id="pause-screen" class="screen hidden">
+        <div class="card" style="max-width:420px; text-align:center;">
+            <h2 class="title">Duraklatıldı</h2>
+            <p class="desc">Devam etmek için aşağıdaki butona bas ve tarayıcı fare kilidine izin ver.</p>
+            <div class="btn-row" style="justify-content:center;">
+                <button type="button" class="btn-secondary" onclick="resumeLock()">DEVAM ET</button>
+                <button type="button" onclick="resetToSetup()">BAŞA DÖN</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="results-screen" class="screen hidden">
+        <div class="card">
+            <div class="tag">TAMAMLANDI</div>
+            <h2 class="title">Önerilen Hassasiyet</h2>
+            <p class="desc" id="res-summary"></p>
+
+            <div class="grid-4">
+                <div class="box">
+                    <span class="label">VALORANT</span>
+                    <div class="big-num" id="res-valo">0.400</div>
+                    <button type="button" style="margin-top:8px; width:100%;" onclick="copyText('res-valo', 'Valorant Sens')">Kopyala</button>
+                </div>
+                <div class="box">
+                    <span class="label">CS2</span>
+                    <div class="big-num cyan" id="res-cs2">1.273</div>
+                    <button type="button" style="margin-top:8px; width:100%;" onclick="copyText('res-cs2', 'CS2 Sens')">Kopyala</button>
+                </div>
+                <div class="box">
+                    <span class="label">eDPI (Valo / CS2)</span>
+                    <div class="big-num" id="res-edpi">320 / 1018</div>
+                </div>
+                <div class="box">
+                    <span class="label">360° Mesafe</span>
+                    <div class="big-num" id="res-cm">40.8 cm</div>
+                </div>
+            </div>
+
+            <div class="btn-row">
+                <button type="button" class="btn-secondary" style="flex:1;" onclick="startFreeRange()">SERBEST POLİGONDA DENE</button>
+                <button type="button" onclick="resetToSetup()">YENİDEN BAŞLA</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="hidden">Kopyalandı</div>
+
+    <script>
+        const VALO_YAW = 0.07, CS2_YAW = 0.022, VALO_TO_CS2 = VALO_YAW / CS2_YAW;
+        const state = {
+            game: 'valorant', dpi: 800, valoSens: 0.45,
+            mode: 'idle', phase: 1, shots: 0, targetType: 'center',
+            yaw: 0, pitch: 0, ignoreDelta: false,
+            flickStart: 0, initYawErr: 0, maxOver: 0, passed: false, peakVel: 0,
+            biasList: [], velList: [], hits: 0,
+            trackActive: false, trackTime: 0, trackDur: 12,
+            trackYaw: 0, trackVelYaw: 0.5, trackDirTimer: 0, trackNextDir: 1.3,
+            trackSamples: 0, trackOnTarget: 0, trackLag: 0, trackLead: 0,
+            lastFrame: performance.now(), lastMouse: performance.now()
+        };
+
+        let scene, camera, renderer, raycaster, targetMesh;
+
+        function showError(msg) {
+            const el = document.getElementById('setup-error');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+        }
+
+        function init3D() {
+            if (typeof THREE === 'undefined') {
+                showError('Three.js kütüphanesi yüklenemedi. İnternet bağlantısını veya tarayıcı engelleyicisini kontrol edin.');
+                return false;
+            }
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b131b);
+
+            camera = new THREE.PerspectiveCamera(71, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 1.7, 0);
+            camera.rotation.order = 'YXZ';
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container.innerHTML = '';
+            container.appendChild(renderer.domElement);
+
+            raycaster = new THREE.Raycaster();
+            scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+            const dir = new THREE.DirectionalLight(0x00f0ff, 0.7);
+            dir.position.set(10, 20, 10);
+            scene.add(dir);
+
+            const grid = new THREE.GridHelper(60, 60, 0x00f0ff, 0x1e2d3d);
+            scene.add(grid);
+
+            const wall = new THREE.Mesh(
+                new THREE.BoxGeometry(44, 12, 0.5),
+                new THREE.MeshStandardMaterial({ color: 0x152230 })
+            );
+            wall.position.set(0, 6, -20);
+            scene.add(wall);
+
+            window.addEventListener('resize', () => {
+                if (!camera || !renderer) return;
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+            return true;
+        }
+
+        function selectGame(g) {
+            const prev = state.game;
+            state.game = g;
+            const inp = document.getElementById('input-sens');
+            let v = parseFloat(inp.value) || 0.45;
+            if (g === 'valorant' && prev === 'cs2') inp.value = (v / VALO_TO_CS2).toFixed(3);
+            if (g === 'cs2' && prev === 'valorant') inp.value = (v * VALO_TO_CS2).toFixed(3);
+            document.getElementById('sens-game-label').textContent = g === 'valorant' ? 'Valorant' : 'CS2';
+            document.getElementById('btn-valo').className = g === 'valorant' ? 'btn-active-red' : '';
+            document.getElementById('btn-cs2').className = g === 'cs2' ? 'btn-active-cyan' : '';
+        }
+
+        function setDpi(d) { document.getElementById('input-dpi').value = d; }
+        function randomSens() {
+            const r = Math.random() * 0.65 + 0.2;
+            document.getElementById('input-sens').value = (state.game === 'valorant' ? r : r * VALO_TO_CS2).toFixed(3);
+        }
+
+        function updateHUD() {
+            const cs2 = state.valoSens * VALO_TO_CS2;
+            const cm = (360 / (state.dpi * state.valoSens * VALO_YAW)) * 2.54;
+            document.getElementById('hud-valo').textContent = state.valoSens.toFixed(3);
+            document.getElementById('hud-cs2').textContent = cs2.toFixed(3);
+            document.getElementById('hud-cm').textContent = cm.toFixed(1) + ' cm';
+
+            if (state.mode === 'freerange') {
+                document.getElementById('hud-phase').textContent = 'SERBEST POLİGON';
+                document.getElementById('hud-prog').textContent = '∞';
+            } else if (state.phase === 1) {
+                document.getElementById('hud-phase').textContent = 'FAZ 1 / 3 • FLICK';
+                document.getElementById('hud-prog').textContent = `${state.shots} / 6`;
+            } else if (state.phase === 2) {
+                document.getElementById('hud-phase').textContent = 'FAZ 2 / 3 • TAKİP';
+                document.getElementById('hud-prog').textContent = `${Math.max(0, state.trackDur - state.trackTime).toFixed(1)} sn`;
+            } else {
+                document.getElementById('hud-phase').textContent = 'FAZ 3 / 3 • MİKRO';
+                document.getElementById('hud-prog').textContent = `${state.shots} / 6`;
+            }
+        }
+
+        function spawnTarget(type) {
+            if (targetMesh) scene.remove(targetMesh);
+            state.targetType = type;
+            state.trackActive = (type === 'tracking');
+
+            let radius = 0.55, color = 0xff4655, pos = new THREE.Vector3(0, 1.7, -14);
+            if (type === 'center') {
+                radius = 0.45; color = 0x00f0ff; pos.set(0, 1.7, -14);
+            } else if (type === 'tracking') {
+                radius = 0.55; color = 0x00ff88;
+                state.trackYaw = 0; state.trackVelYaw = 0.55; state.trackDirTimer = 0;
+                state.trackTime = 0; state.trackSamples = 0; state.trackOnTarget = 0;
+                state.trackLag = 0; state.trackLead = 0;
+                pos.set(0, 1.7, -15);
+            } else {
+                radius = state.phase === 1 ? 0.58 : 0.38;
+                const minDeg = state.phase === 1 ? 16 : 5;
+                const maxDeg = state.phase === 1 ? 38 : 16;
+                const yawDeg = (Math.random() < 0.5 ? -1 : 1) * (minDeg + Math.random() * (maxDeg - minDeg));
+                const pitchDeg = (Math.random() * 2 - 1) * 8;
+                const yawR = THREE.MathUtils.degToRad(yawDeg);
+                const pitchR = THREE.MathUtils.degToRad(pitchDeg);
+                pos.set(-Math.sin(yawR) * 15, 1.7 + Math.sin(pitchR) * 15, -Math.cos(yawR) * 15);
+            }
+
+            targetMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(radius, 24, 24),
+                new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4 })
+            );
+            targetMesh.position.copy(pos);
+            scene.add(targetMesh);
+
+            if (type === 'flick') {
+                state.flickStart = performance.now();
+                state.initYawErr = getYawErr(pos);
+                state.maxOver = 0;
+                state.passed = false;
+                state.peakVel = 0;
+            }
+        }
+
+        function getYawErr(pos) {
+            const tYaw = Math.atan2(-(pos.x - camera.position.x), -(pos.z - camera.position.z));
+            let d = THREE.MathUtils.radToDeg(camera.rotation.y - tYaw);
+            while (d > 180) d -= 360;
+            while (d < -180) d += 360;
+            return d;
+        }
+
+        function fire() {
+            if (!targetMesh || state.mode === 'idle') return;
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const hit = raycaster.intersectObject(targetMesh).length > 0;
+
+            if (state.targetType === 'center') {
+                if (hit) {
+                    if (state.mode === 'calibrating' && state.phase === 2) {
+                        spawnTarget('tracking');
+                        document.getElementById('banner').textContent = 'Yeşil hedefi nişangahla takip edin!';
+                    } else {
+                        spawnTarget('flick');
+                        document.getElementById('banner').textContent = 'Kırmızı hedefe dönüp tıklayın!';
+                    }
+                }
+                return;
+            }
+            if (state.targetType === 'tracking') return;
+
+            const yawErr = getYawErr(targetMesh.position);
+            const bias = state.passed ? state.maxOver : (hit ? 0 : -yawErr);
+            state.biasList.push(bias);
+            state.velList.push(state.peakVel);
+            if (hit) state.hits++;
+
+            document.getElementById('tel-bias').textContent = `${bias >= 0 ? '+' : ''}${bias.toFixed(1)}°`;
+            document.getElementById('tel-vel').textContent = `${Math.round(state.peakVel)}°/sn`;
+
+            if (state.mode === 'freerange') { spawnTarget('center'); return; }
+
+            state.shots++;
+            updateHUD();
+            if (state.shots >= 6) {
+                const avgBias = state.biasList.slice(-6).reduce((a, b) => a + b, 0) / 6;
+                const adj = Math.max(-0.22, Math.min(0.22, -avgBias * (state.phase === 1 ? 0.04 : 0.02)));
+                state.valoSens = Math.max(0.08, Math.min(1.8, state.valoSens * (1 + adj)));
+                updateHUD();
+
+                if (state.phase === 1) {
+                    state.phase = 2; state.shots = 0;
+                    document.getElementById('banner').textContent = 'Önce ortadaki mavi küreye tıklayın, sonra takip başlayacak.';
+                    spawnTarget('center');
+                } else {
+                    finish();
+                }
+            } else {
+                spawnTarget('center');
+            }
+        }
+
+        function updateTracking(dt) {
+            state.trackTime += dt;
+            state.trackDirTimer += dt;
+            if (state.trackDirTimer >= state.trackNextDir) {
+                state.trackDirTimer = 0;
+                state.trackNextDir = 0.9 + Math.random();
+                state.trackVelYaw = (state.trackVelYaw > 0 ? -1 : 1) * (0.45 + Math.random() * 0.25);
+            }
+            state.trackYaw += state.trackVelYaw * dt;
+            const lim = THREE.MathUtils.degToRad(24);
+            if (state.trackYaw > lim) { state.trackYaw = lim; state.trackVelYaw *= -1; }
+            if (state.trackYaw < -lim) { state.trackYaw = -lim; state.trackVelYaw *= -1; }
+
+            targetMesh.position.set(-Math.sin(state.trackYaw) * 15, 1.7, -Math.cos(state.trackYaw) * 15);
+            const err = getYawErr(targetMesh.position);
+            state.trackSamples++;
+            if (Math.abs(err) < 2.2) state.trackOnTarget++;
+            else if (err * Math.sign(state.trackVelYaw) < -0.5) state.trackLag++;
+            else state.trackLead++;
+
+            const acc = Math.round((state.trackOnTarget / Math.max(1, state.trackSamples)) * 100);
+            document.getElementById('tel-track').textContent = `%${acc}`;
+            updateHUD();
+
+            if (state.trackTime >= state.trackDur) {
+                state.trackActive = false;
+                const lagR = state.trackLag / Math.max(1, state.trackSamples);
+                const leadR = state.trackLead / Math.max(1, state.trackSamples);
+                const adj = Math.max(-0.15, Math.min(0.15, (lagR - leadR) * 0.35));
+                state.valoSens = Math.max(0.08, Math.min(1.8, state.valoSens * (1 + adj)));
+                state.phase = 3; state.shots = 0;
+                updateHUD();
+                document.getElementById('banner').textContent = 'Son faz: Mikro hedeflerle doğrulama.';
+                spawnTarget('center');
+            }
+        }
+
+        function finish() {
+            state.mode = 'idle';
+            if (document.pointerLockElement) document.exitPointerLock();
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('pause-screen').classList.add('hidden');
+
+            const cs2 = state.valoSens * VALO_TO_CS2;
+            const cm = (360 / (state.dpi * state.valoSens * VALO_YAW)) * 2.54;
+            const acc = Math.round((state.trackOnTarget / Math.max(1, state.trackSamples)) * 100);
+
+            document.getElementById('res-valo').textContent = state.valoSens.toFixed(3);
+            document.getElementById('res-cs2').textContent = cs2.toFixed(3);
+            document.getElementById('res-edpi').textContent = `${Math.round(state.dpi * state.valoSens)} / ${Math.round(state.dpi * cs2)}`;
+            document.getElementById('res-cm').textContent = `${cm.toFixed(1)} cm`;
+            document.getElementById('res-summary').textContent =
+                `${state.dpi} DPI için flick ve %${acc} hareketli hedef takip verilerine göre hesaplanan değerler.`;
+            document.getElementById('results-screen').classList.remove('hidden');
+        }
+
+        function startCalibration() {
+            document.getElementById('setup-error').classList.add('hidden');
+            if (!scene && !init3D()) return;
+
+            state.dpi = Math.max(100, parseInt(document.getElementById('input-dpi').value) || 800);
+            const raw = Math.max(0.01, parseFloat(document.getElementById('input-sens').value) || 0.45);
+            state.valoSens = state.game === 'valorant' ? raw : raw / VALO_TO_CS2;
+            state.mode = 'calibrating'; state.phase = 1; state.shots = 0;
+            state.biasList = []; state.velList = []; state.hits = 0;
+            state.yaw = 0; state.pitch = 0; camera.rotation.set(0, 0, 0);
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('results-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            updateHUD();
+            spawnTarget('center');
+            resumeLock();
+        }
+
+        function startFreeRange() {
+            if (!scene && !init3D()) return;
+            state.mode = 'freerange'; state.yaw = 0; state.pitch = 0; camera.rotation.set(0, 0, 0);
+            document.getElementById('results-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('banner').textContent = 'Serbest poligon aktif!';
+            updateHUD();
+            spawnTarget('center');
+            resumeLock();
+        }
+
+        function resetToSetup() {
+            state.mode = 'idle'; state.trackActive = false;
+            if (document.pointerLockElement) document.exitPointerLock();
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('pause-screen').classList.add('hidden');
+            document.getElementById('results-screen').classList.add('hidden');
+            document.getElementById('setup-screen').classList.remove('hidden');
+        }
+
+        function resumeLock() {
+            try {
+                if (renderer && renderer.domElement && renderer.domElement.requestPointerLock) {
+                    const p = renderer.domElement.requestPointerLock();
+                    if (p && p.catch) p.catch(() => showError('Tarayıcı fare kilidine izin vermedi. Web bağlantısı veya yerel sunucu üzerinden açın.'));
+                }
+            } catch (e) {
+                showError('Fare kilidi başlatılamadı.');
+            }
+        }
+
+        document.addEventListener('pointerlockchange', () => {
+            const locked = renderer && document.pointerLockElement === renderer.domElement;
+            if (locked) {
+                state.ignoreDelta = true;
+                state.lastFrame = performance.now();
+                state.lastMouse = performance.now();
+                document.getElementById('pause-screen').classList.add('hidden');
+            } else if (state.mode !== 'idle') {
+                document.getElementById('pause-screen').classList.remove('hidden');
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!renderer || document.pointerLockElement !== renderer.domElement) return;
+            if (state.ignoreDelta) { state.ignoreDelta = false; state.lastMouse = performance.now(); return; }
+            const now = performance.now();
+            const dt = Math.max(0.001, (now - state.lastMouse) / 1000);
+            state.lastMouse = now;
+
+            const dx = e.movementX || 0, dy = e.movementY || 0;
+            state.yaw -= THREE.MathUtils.degToRad(dx * VALO_YAW * state.valoSens);
+            state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch - THREE.MathUtils.degToRad(dy * VALO_YAW * state.valoSens)));
+            camera.rotation.y = state.yaw; camera.rotation.x = state.pitch;
+
+            if (state.targetType === 'flick' && targetMesh) {
+                const vel = Math.abs(dx * VALO_YAW * state.valoSens) / dt;
+                if (vel > state.peakVel && vel < 2500) state.peakVel = vel;
+                const err = getYawErr(targetMesh.position);
+                if (Math.sign(state.initYawErr) !== 0 && Math.sign(err) !== 0 && Math.sign(state.initYawErr) !== Math.sign(err)) {
+                    state.passed = true;
+                    state.maxOver = Math.max(state.maxOver, Math.abs(err));
+                }
+            }
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            if (e.button === 0 && renderer && document.pointerLockElement === renderer.domElement) fire();
+        });
+
+        function copyText(id, label) {
+            const val = document.getElementById(id).textContent.trim();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(val).catch(() => {});
+            }
+            const t = document.getElementById('toast');
+            t.textContent = `${label}: ${val} kopyalandı`;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 2000);
+        }
+
+        function loop() {
+            requestAnimationFrame(loop);
+            const now = performance.now();
+            const dt = Math.min(0.05, (now - state.lastFrame) / 1000);
+            state.lastFrame = now;
+            if (state.trackActive && renderer && document.pointerLockElement === renderer.domElement) {
+                updateTracking(dt);
+            }
+            if (renderer && scene && camera) renderer.render(scene, camera);
+        }
+
+        window.addEventListener('load', () => {
+            init3D();
+            loop();
+        });
+    </script>
+</body>
+</html>
